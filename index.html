@@ -1,0 +1,996 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8"/>
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no"/>
+<title>Fly-A-Kite — Pull to Dodge!</title>
+<link href="https://fonts.googleapis.com/css2?family=Nunito:wght@700;800;900&family=Baloo+2:wght@700;800&display=swap" rel="stylesheet">
+<script type="importmap">
+{
+  "imports": {
+    "three": "https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js"
+  }
+}
+</script>
+<style>
+  *{margin:0;padding:0;box-sizing:border-box}
+  html,body{width:100%;height:100%;overflow:hidden;background:#87CEEB;font-family:'Nunito',system-ui,sans-serif}
+  #canvas{position:fixed;inset:0;width:100%;height:100%;display:block;touch-action:none}
+  /* UI */
+  #ui{
+    position:fixed;inset:0;pointer-events:none;
+    display:flex;flex-direction:column;justify-content:space-between;
+    padding:18px 18px 12px;
+  }
+  #topBar{display:flex;justify-content:space-between;align-items:flex-start;gap:12px}
+  #scoreBox{
+    background:#fff;border-radius:18px;padding:10px 16px;
+    box-shadow:0 6px 0 #0f172a18, 0 12px 24px #0001;
+    display:flex;align-items:center;gap:10px;
+    border:3px solid #1a1a1a;
+  }
+  #scoreBox .label{font-size:11px;letter-spacing:0.12em;color:#64748b;font-weight:900}
+  #score{font-family:'Baloo 2',cursive;font-size:28px;line-height:1;color:#0f172a;font-weight:800;min-width:70px}
+  #soundBtn{width:42px;height:42px;border-radius:999px;border:3px solid #1a1a1a;background:#fff;display:grid;place-items:center;font-size:18px;cursor:pointer;box-shadow:0 4px 0 #1a1a1a;pointer-events:auto;transition:transform .08s}
+  #soundBtn:active{transform:translateY(3px);box-shadow:0 1px 0 #1a1a1a}
+  #soundBtn.muted{opacity:.7;filter:grayscale(1)}
+  #hearts{display:flex;gap:8px;align-items:center;background:#fff;border-radius:999px;padding:8px 14px;border:3px solid #1a1a1a;box-shadow:0 6px 0 #0f172a18}
+  .heart{width:32px;height:32px;display:grid;place-items:center;font-size:22px;filter:drop-shadow(0 2px 0 #0001);transition:transform .2s, opacity .2s}
+  .heart.lost{opacity:.25;transform:scale(.8) grayscale(1)}
+  .heart.hit{animation:hit .4s}
+  @keyframes hit{0%{transform:scale(1)}50%{transform:scale(1.4)}100%{transform:scale(1)}}
+  #centerMsg{
+    position:absolute;left:50%;top:46%;transform:translate(-50%,-50%);
+    text-align:center;pointer-events:none;
+  }
+  #title{
+    font-family:'Baloo 2',cursive;font-size:clamp(34px,7vw,64px);line-height:.9;
+    color:#fff;-webkit-text-stroke:4px #1a1a1a;paint-order:stroke;
+    text-shadow:0 6px 0 #1a1a1a;letter-spacing:-.02em;
+  }
+  #subtitle{margin-top:10px;background:#fef08a;border:3px solid #1a1a1a;border-radius:999px;padding:8px 14px;display:inline-block;font-weight:900;font-size:14px;box-shadow:0 4px 0 #1a1a1a}
+  #bottom{display:flex;flex-direction:column;align-items:center;gap:10px;pointer-events:auto}
+  #controls{
+    display:flex;align-items:center;gap:12px;
+    background:#ffffffee;backdrop-filter:blur(6px);
+    border:3px solid #1a1a1a;border-radius:24px;padding:12px 14px;
+    box-shadow:0 6px 0 #1a1a1a;
+  }
+  #holdBtn{
+    appearance:none;border:3px solid #1a1a1a;background:#ff6b6b;color:#fff;
+    font-family:'Baloo 2',cursive;font-weight:800;font-size:20px;
+    padding:14px 26px;border-radius:999px;cursor:pointer;
+    box-shadow:0 5px 0 #1a1a1a, 0 10px 18px #0002;
+    transition:transform .08s, box-shadow .08s, background .15s;
+    user-select:none;-webkit-user-select:none;touch-action:none;
+    display:flex;align-items:center;gap:10px;
+  }
+  #holdBtn:active, #holdBtn.pulling{transform:translateY(4px);box-shadow:0 1px 0 #1a1a1a;background:#ef4444}
+  #holdBtn span.key{background:#fff;color:#1a1a1a;border-radius:8px;padding:2px 7px;font-size:13px;border:2px solid #1a1a1a;line-height:1}
+  #hint{font-size:13px;font-weight:800;color:#1a1a1a;text-align:center;line-height:1.3}
+  #hint b{color:#ef4444}
+  #gameOver{
+    position:fixed;inset:0;display:none;place-items:center;
+    background:#0f172a66;backdrop-filter:blur(6px);pointer-events:auto;
+  }
+  #gameOver.show{display:grid}
+  #card{
+    background:#fff;border:4px solid #1a1a1a;border-radius:28px;
+    padding:28px 26px 22px;width:min(420px,92vw);text-align:center;
+    box-shadow:0 10px 0 #1a1a1a, 0 24px 48px #0003;
+    transform:translateY(6px);animation:pop .35s cubic-bezier(.175,.885,.32,1.275) forwards;
+  }
+  @keyframes pop{to{transform:translateY(0)}}
+  #card h2{font-family:'Baloo 2',cursive;font-size:40px;line-height:1;color:#0f172a}
+  #card h2 span{color:#ef4444}
+  #finalScore{margin:10px 0 6px;font-weight:900;color:#64748b}
+  #finalScore strong{color:#0f172a;font-size:22px}
+  #highScore{font-size:13px;font-weight:800;color:#0ea5e9;margin-bottom:16px}
+  #restart{
+    width:100%;appearance:none;border:3px solid #1a1a1a;background:#22c55e;color:#fff;
+    font-family:'Baloo 2',cursive;font-size:22px;font-weight:800;
+    padding:14px;border-radius:999px;cursor:pointer;box-shadow:0 6px 0 #1a1a1a;
+    transition:transform .08s;
+  }
+  #restart:active{transform:translateY(4px);box-shadow:0 2px 0 #1a1a1a}
+  #how{font-size:12px;margin-top:12px;color:#94a3b8;font-weight:700}
+  .cloudHint{position:fixed;right:14px;top:78px;background:#fff;border:3px solid #1a1a1a;border-radius:16px;padding:8px 12px;font-size:12px;font-weight:800;box-shadow:0 4px 0 #1a1a1a;pointer-events:none}
+  @media(max-width:600px){
+    #controls{flex-direction:column;padding:12px}
+    #holdBtn{width:100%;justify-content:center}
+    .cloudHint{display:none}
+  }
+</style>
+</head>
+<body>
+<canvas id="canvas"></canvas>
+<div id="ui">
+  <div id="topBar">
+    <div id="scoreBox">
+      <div>
+        <div class="label">SCORE</div>
+        <div id="score">0</div>
+      </div>
+      <div style="width:3px;align-self:stretch;background:#1a1a1a;border-radius:99px;opacity:.12"></div>
+      <div style="font-size:11px;font-weight:900;color:#64748b;line-height:1.15">DODGE<br>THE<br>SKY!</div>
+    </div>
+    <div style="display:flex;align-items:center;gap:10px;pointer-events:auto">
+      <button id="soundBtn" aria-label="Toggle sound" title="Toggle sound">🔊</button>
+      <div id="hearts">
+        <div class="heart" id="h1">❤️</div>
+        <div class="heart" id="h2">❤️</div>
+        <div class="heart" id="h3">❤️</div>
+      </div>
+    </div>
+  </div>
+
+  <div id="centerMsg">
+    <div id="title">FLY-A-KITE</div>
+    <div id="subtitle">Hold ↓ to pull the kite down!</div>
+  </div>
+
+  <div id="bottom">
+    <div id="controls">
+      <button id="holdBtn" aria-label="Hold to pull kite down"><span>🪁</span> HOLD TO PULL DOWN <span class="key">SPACE</span></button>
+      <div id="hint">Pull <b>DOWN</b> to duck under<br>birds & planes · Release to float up!</div>
+    </div>
+  </div>
+</div>
+
+<div class="cloudHint">☁️ Tip: watch the shadows!</div>
+
+<div id="gameOver">
+  <div id="card">
+    <h2>Oh no! <span>💥</span></h2>
+    <div id="finalScore">Score <strong id="finalScoreVal">0</strong></div>
+    <div id="highScore">Best: <span id="bestVal">0</span></div>
+    <button id="restart">▶ PLAY AGAIN</button>
+    <div id="how">Use <b>SPACE / ↓ / Click & Hold</b> or <b>tap & hold</b> the button — Press <b>SPACE</b> to restart</div>
+  </div>
+</div>
+
+<script type="module">
+import * as THREE from 'three';
+
+// ---- Sound: ZzFX micro (public MIT - https://github.com/KilledByAPixel/ZzFX) + WebAudio ----
+let audioCtx = null;
+let masterGain = null;
+let windNodes = null;
+let muted = localStorage.getItem('flyakite-muted') === '1';
+function ensureAudio(){
+  if(audioCtx) return;
+  audioCtx = new (window.AudioContext||window.webkitAudioContext)();
+  masterGain = audioCtx.createGain();
+  masterGain.gain.value = muted ? 0 : 0.28;
+  masterGain.connect(audioCtx.destination);
+  // gentle wind drone
+  const osc = audioCtx.createOscillator();
+  const gain = audioCtx.createGain();
+  const filter = audioCtx.createBiquadFilter();
+  osc.type = 'sawtooth'; osc.frequency.value = 38;
+  filter.type = 'lowpass'; filter.frequency.value = 520; filter.Q.value = 0.7;
+  gain.gain.value = 0;
+  osc.connect(filter); filter.connect(gain); gain.connect(masterGain);
+  osc.start();
+  windNodes = {osc, gain, filter};
+}
+function setMuted(m){
+  muted = m;
+  localStorage.setItem('flyakite-muted', m?'1':'0');
+  if(masterGain) masterGain.gain.value = m?0:0.28;
+  const btn = document.getElementById('soundBtn');
+  if(btn){ btn.textContent = m ? '🔇' : '🔊'; btn.classList.toggle('muted', m); }
+}
+function playZzfx(p, gainMul=1){
+  if(muted || !audioCtx) return;
+  // p = [volume, randomness, frequency, attack, sustain, release, shape, shapeCurve, slide, deltaSlide, pitchJump, pitchJumpTime, repeatTime, noise, modulation, bitCrush, delay, sustainVolume, decay, tremolo]
+  let [vol=1, rand=0, freq=440, attack=0, sustain=0, release=0.1, shape=0, shapeCurve=1, slide=0, deltaSlide=0, pitchJump=0, pitchJumpTime=0, repeatTime=0, noise=0, modulation=0, bitCrush=0, delay=0, sustainVol=1, decay=0, tremolo=0] = p;
+  const PI2 = Math.PI*2;
+  const b = 2*PI2;
+  vol *= 0.45 * gainMul;
+  let arr = [];
+  // simplified ZzFX core (public domain) - tiny synth
+  const sampleRate = audioCtx.sampleRate;
+  const attackS = attack*sampleRate|0;
+  const sustainS = sustain*sampleRate|0;
+  const releaseS = release*sampleRate|0;
+  const tot = attackS + sustainS + releaseS;
+  const buf = audioCtx.createBuffer(1, tot||1, sampleRate);
+  const data = buf.getChannelData(0);
+  let f = freq;
+  for(let i=0;i<tot;i++){
+    const t = i/sampleRate;
+    if(i<attackS) f = freq * (1 + slide*t*2);
+    else if(i<attackS+sustainS) f += deltaSlide*0.0005;
+    if(pitchJump && i === (pitchJumpTime*sampleRate|0)) f += pitchJump;
+    const env = i<attackS ? i/attackS : i<attackS+sustainS ? 1 - (i-attackS)/sustainS* (1-sustainVol) : 1 - (i-attackS-sustainS)/releaseS;
+    const wave = shape===1 ? Math.sin(PI2*f*t) : shape===2 ? ( (f*t)%1 <0.5?1:-1) : Math.sin(PI2*f*t) * (1+Math.sin(PI2*modulation*t)*0.5);
+    let s = wave * env * vol;
+    if(noise) s += (Math.random()*2-1)*noise*env*vol*0.5;
+    if(bitCrush) s = Math.round(s*bitCrush)/bitCrush;
+    data[i] = Math.max(-1,Math.min(1,s));
+  }
+  const src = audioCtx.createBufferSource();
+  src.buffer = buf;
+  src.connect(masterGain);
+  src.start();
+}
+const SFX = {
+  pull:   [0.7,0,180,0.02,0.08,0.18,0,1, -80,0,0,0,0,0,0,0,0,0.6,0,0],
+  release:[0.5,0,320,0.01,0.05,0.12,1,1, 120,0,0,0,0,0,0,0,0,0.5,0,0],
+  dodge:  [0.6,0,880,0.01,0.04,0.10,1,1, 0,0,0,0,0,0,0,0,0,0.7,0,0],
+  hit:    [0.9,0.12,220,0.015,0.08,0.28,2,1, -120,-30, -180,0.06,0,0.25,0,0,0,0.5,0,0],
+  gameOver:[0.8,0,260,0.04,0.12,0.4,0,1, -80,0,0,0,0,0,0,0,0,0.6,0,0],
+  gameOver2:[0.8,0,180,0.04,0.14,0.5,0,1, -40,0,0,0,0,0,0,0,0,0.6,0,0],
+};
+function updateWind(kiteY, pulling){
+  if(!windNodes||muted) return;
+  const target = pulling ? 0.015 : 0.045 + Math.min(0.04, kiteY*0.004);
+  windNodes.gain.gain.linearRampToValueAtTime(target, audioCtx.currentTime+0.15);
+  windNodes.osc.frequency.linearRampToValueAtTime(pulling? 52:38 + kiteY*1.2, audioCtx.currentTime+0.2);
+  windNodes.filter.frequency.linearRampToValueAtTime(pulling? 900:520, audioCtx.currentTime+0.2);
+}
+
+const canvas = document.getElementById('canvas');
+const scoreEl = document.getElementById('score');
+const hearts = [document.getElementById('h1'),document.getElementById('h2'),document.getElementById('h3')];
+const centerMsg = document.getElementById('centerMsg');
+const gameOverEl = document.getElementById('gameOver');
+const finalScoreVal = document.getElementById('finalScoreVal');
+const bestVal = document.getElementById('bestVal');
+const holdBtn = document.getElementById('holdBtn');
+
+// Scene
+const scene = new THREE.Scene();
+scene.fog = new THREE.Fog(0x87CEEB, 18, 36);
+const renderer = new THREE.WebGLRenderer({canvas, antialias:true, alpha:false});
+renderer.shadowMap.enabled = true;
+renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+renderer.setPixelRatio(Math.min(devicePixelRatio, 2));
+
+const camera = new THREE.PerspectiveCamera(58, innerWidth/innerHeight, 0.1, 100);
+camera.position.set(0, 5.6, 13.5);
+camera.lookAt(0, 3.55, 0);
+
+function onResize(){
+  renderer.setSize(innerWidth, innerHeight, false);
+  camera.aspect = innerWidth/innerHeight;
+  camera.updateProjectionMatrix();
+}
+addEventListener('resize', onResize);
+onResize();
+
+// Gradient sky via scene background = color + css fallback; add sky dome for nicer look
+scene.background = new THREE.Color(0x87CEEB);
+{
+  const skyGeo = new THREE.SphereGeometry(48, 32, 16);
+  const skyMat = new THREE.ShaderMaterial({
+    side: THREE.BackSide,
+    vertexShader: `varying vec3 vPos; void main(){ vPos=position; gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.); }`,
+    fragmentShader: `varying vec3 vPos; void main(){
+      float h = normalize(vPos).y;
+      vec3 top = vec3(0.53,0.81,0.92);
+      vec3 bottom = vec3(0.68,0.88,0.98);
+      // warmer near horizon
+      vec3 col = mix(bottom, top, smoothstep(-0.2,0.6,h));
+      col = mix(col, vec3(1.0,0.94,0.7), smoothstep(0.15,0.0,abs(h))*0.15);
+      gl_FragColor = vec4(col,1.);
+    }`
+  });
+  const sky = new THREE.Mesh(skyGeo, skyMat);
+  scene.add(sky);
+}
+
+// Lighting
+scene.add(new THREE.HemisphereLight(0xffffff, 0x7ec850, 1.0));
+const sun = new THREE.DirectionalLight(0xfff7e0, 1.25);
+sun.position.set(6,10,4);
+sun.castShadow = true;
+sun.shadow.mapSize.set(2048,2048);
+sun.shadow.camera.near=0.5; sun.shadow.camera.far=30;
+sun.shadow.camera.left=-14; sun.shadow.camera.right=14; sun.shadow.camera.top=14; sun.shadow.camera.bottom=-8;
+sun.shadow.bias=-0.0005;
+scene.add(sun);
+
+// Ground / hill
+const ground = new THREE.Group();
+scene.add(ground);
+
+const hillGeo = new THREE.SphereGeometry(9, 48, 24, 0, Math.PI*2, 0, Math.PI*0.55);
+const hillMat = new THREE.MeshLambertMaterial({color:0x7ec850});
+const hill = new THREE.Mesh(hillGeo, hillMat);
+hill.position.set(0, -6.8, 0);
+hill.scale.set(1.35,1,1);
+hill.rotation.x = 0;
+hill.receiveShadow = true;
+ground.add(hill);
+
+// Hill rim darker
+const rimGeo = new THREE.RingGeometry(6.5, 9.5, 48);
+const rimMat = new THREE.MeshLambertMaterial({color:0x6ab33a, side:THREE.DoubleSide});
+const rim = new THREE.Mesh(rimGeo, rimMat);
+rim.rotation.x = -Math.PI/2;
+rim.position.set(0, 0.02, 0);
+rim.receiveShadow = true;
+ground.add(rim);
+
+// Flowers on hill
+for(let i=0;i<28;i++){
+  const a = (i/28)*Math.PI*2 + Math.random()*0.3;
+  const r = 3 + Math.random()*4.5;
+  const x = Math.cos(a)*r, z = Math.sin(a)*r;
+  const y = Math.sqrt(Math.max(0, 81 - (x/1.35)**2 - z*z)) -6.8;
+  if(y<0) continue;
+  const col = [0xffd93d,0xff6b6b,0xffffff,0xff8fab][i%4];
+  const f = new THREE.Mesh(new THREE.SphereGeometry(0.11,8,6), new THREE.MeshLambertMaterial({color:col}));
+  f.position.set(x,y+0.06,z);
+  f.castShadow=true;
+  ground.add(f);
+  const stem = new THREE.Mesh(new THREE.CylinderGeometry(0.02,0.02,0.12,6), new THREE.MeshLambertMaterial({color:0x2d6a4f}));
+  stem.position.set(x,y,z);
+  ground.add(stem);
+}
+
+// Trees in distance
+function addTree(x,z,s=1){
+  const g=new THREE.Group();
+  const trunk=new THREE.Mesh(new THREE.CylinderGeometry(0.12*s,0.16*s,0.9*s,7), new THREE.MeshLambertMaterial({color:0x8b5a2b}));
+  trunk.position.y=0.45*s; trunk.castShadow=true;
+  g.add(trunk);
+  const top=new THREE.Mesh(new THREE.ConeGeometry(0.55*s,1.1*s,8), new THREE.MeshLambertMaterial({color:0x2d6a4f}));
+  top.position.y=1.2*s; top.castShadow=true;
+  g.add(top);
+  const top2=top.clone(); top2.position.y=1.65*s; top2.scale.set(0.78,0.78,0.78); g.add(top2);
+  g.position.set(x,0,z);
+  scene.add(g);
+}
+addTree(-8.5, -2.2, 1.3);
+addTree(8.2, -1.8, 1.2);
+addTree(-6.8, -4.5, 0.9);
+addTree(6.5, -4.0, 1.0);
+addTree(0, -7, 0.8);
+
+// Clouds (decorative)
+const cloudGroup=new THREE.Group();
+scene.add(cloudGroup);
+function makeCloud(x,y,z,scale=1){
+  const g=new THREE.Group();
+  const mat=new THREE.MeshLambertMaterial({color:0xffffff});
+  const blobs=[[0,0,0,0.6],[0.5,0.1,0,0.5],[-0.5,0.1,0.12,0.45],[0,0.28,0,0.38]];
+  blobs.forEach(b=>{
+    const m=new THREE.Mesh(new THREE.SphereGeometry(b[3],12,8), mat);
+    m.position.set(b[0],b[1],b[2]);
+    g.add(m);
+  });
+  g.position.set(x,y,z);
+  g.scale.set(scale,scale,scale);
+  cloudGroup.add(g);
+  return g;
+}
+const clouds=[
+  makeCloud(-7,8,-9,1.6), makeCloud(4,9,-10,1.9), makeCloud(9,7.5,-7,1.3),
+  makeCloud(-3,7,-6,1.0), makeCloud(0,8.5,-12,2.2)
+];
+
+// Kid - lifted to sit on hill top (hill top is at y≈2.2), half size as requested
+const kid = new THREE.Group();
+kid.position.set(0, 2.28, 0.9);
+kid.scale.set(0.5, 0.5, 0.5);
+scene.add(kid);
+
+// shadow under kid - sits on hill surface (half size to match kid)
+const kidShadow = new THREE.Mesh(new THREE.CircleGeometry(0.28,16), new THREE.MeshBasicMaterial({color:0x000000, transparent:true, opacity:0.20}));
+kidShadow.rotation.x=-Math.PI/2; kidShadow.position.set(0,2.225,0.9);
+scene.add(kidShadow);
+
+// Kid body parts - cute chibi
+// legs
+const legMat=new THREE.MeshLambertMaterial({color:0x3a86ff});
+const leftLeg=new THREE.Mesh(new THREE.CapsuleGeometry(0.14,0.32,4,10), legMat);
+leftLeg.position.set(-0.16,0.28,0); leftLeg.castShadow=true; kid.add(leftLeg);
+const rightLeg=leftLeg.clone(); rightLeg.position.set(0.16,0.28,0); kid.add(rightLeg);
+// shoes
+const shoeMat=new THREE.MeshLambertMaterial({color:0xffcb77});
+[ -0.16,0.16].forEach(x=>{
+  const s=new THREE.Mesh(new THREE.SphereGeometry(0.16,10,8), shoeMat);
+  s.position.set(x,0.08,0.06); s.scale.set(1,0.6,1.2); s.castShadow=true; kid.add(s);
+});
+// torso (overalls)
+const torso=new THREE.Mesh(new THREE.CylinderGeometry(0.32,0.36,0.52,12), new THREE.MeshLambertMaterial({color:0xff6b6b}));
+torso.position.set(0,0.72,0); torso.castShadow=true; kid.add(torso);
+const bib=new THREE.Mesh(new THREE.BoxGeometry(0.44,0.28,0.12), new THREE.MeshLambertMaterial({color:0x3a86ff}));
+bib.position.set(0,0.78,0.14); bib.castShadow=true; kid.add(bib);
+const btn1=new THREE.Mesh(new THREE.SphereGeometry(0.04,6,6), new THREE.MeshLambertMaterial({color:0xffcb77}));
+btn1.position.set(-0.12,0.82,0.21); kid.add(btn1);
+const btn2=btn1.clone(); btn2.position.set(0.12,0.82,0.21); kid.add(btn2);
+// straps
+const strapMat=new THREE.MeshLambertMaterial({color:0x3a86ff});
+const strapL=new THREE.Mesh(new THREE.BoxGeometry(0.06,0.38,0.02), strapMat); strapL.position.set(-0.16,0.9,0.16); kid.add(strapL);
+const strapR=strapL.clone(); strapR.position.set(0.16,0.9,0.16); kid.add(strapR);
+// arms
+const skinMat=new THREE.MeshLambertMaterial({color:0xffd5b8});
+const armGeo=new THREE.CapsuleGeometry(0.08,0.32,4,8);
+const leftArm=new THREE.Mesh(armGeo, skinMat); leftArm.position.set(-0.42,0.78,0.08); leftArm.rotation.z= -0.55; leftArm.rotation.x=0.6; leftArm.castShadow=true; kid.add(leftArm);
+const rightArm=new THREE.Mesh(armGeo, skinMat); rightArm.position.set(0.42,0.78,0.08); rightArm.rotation.z=0.55; rightArm.rotation.x=0.6; rightArm.castShadow=true; kid.add(rightArm);
+// hands
+const handGeo=new THREE.SphereGeometry(0.09,8,8);
+const leftHand=new THREE.Mesh(handGeo, skinMat); leftHand.position.set(-0.28,0.96,0.32); kid.add(leftHand);
+const rightHand=new THREE.Mesh(handGeo, skinMat); rightHand.position.set(0.28,0.96,0.32); kid.add(rightHand);
+// --- Cute chibi head - facing camera (+Z) ---
+const head=new THREE.Mesh(new THREE.SphereGeometry(0.42,20,16), skinMat);
+head.position.set(0,1.30,0); head.castShadow=true; kid.add(head);
+// ears - tiny pink inside
+const earGeo=new THREE.SphereGeometry(0.10,10,8);
+const earMat=new THREE.MeshLambertMaterial({color:0xffd5b8});
+const earL=new THREE.Mesh(earGeo, earMat); earL.position.set(-0.40,1.30,0.04); earL.scale.set(0.9,1.1,0.6); kid.add(earL);
+const earR=earL.clone(); earR.position.set(0.40,1.30,0.04); kid.add(earR);
+const earInnerMat=new THREE.MeshLambertMaterial({color:0xff8fa3});
+const eiL=new THREE.Mesh(new THREE.SphereGeometry(0.045,8,6), earInnerMat); eiL.position.set(-0.40,1.30,0.09); eiL.scale.set(1,1,0.5); kid.add(eiL);
+const eiR=eiL.clone(); eiR.position.set(0.40,1.30,0.09); kid.add(eiR);
+// hair - fluffy bob
+const hairMat=new THREE.MeshLambertMaterial({color:0x5a3d2b});
+const hairTop=new THREE.Mesh(new THREE.SphereGeometry(0.44,18,14,0,Math.PI*2,0,Math.PI*0.68), hairMat);
+hairTop.position.set(0,1.45,0); hairTop.rotation.x=0.12; hairTop.castShadow=true; kid.add(hairTop);
+// side locks
+const lockGeo=new THREE.CapsuleGeometry(0.08,0.28,4,8);
+const lockL=new THREE.Mesh(lockGeo, hairMat); lockL.position.set(-0.38,1.22,0.10); lockL.rotation.z=0.18; lockL.rotation.x=0.12; kid.add(lockL);
+const lockR=lockL.clone(); lockR.position.set(0.38,1.22,0.10); lockR.rotation.z=-0.18; kid.add(lockR);
+const bang=new THREE.Mesh(new THREE.SphereGeometry(0.22,12,8), hairMat); bang.position.set(0,1.42,0.26); bang.scale.set(1.9,0.85,1); kid.add(bang);
+// bangs fringe highlight
+const hairHi=new THREE.Mesh(new THREE.SphereGeometry(0.18,10,6), new THREE.MeshLambertMaterial({color:0x7a5a44}));
+hairHi.position.set(0.08,1.46,0.28); hairHi.scale.set(1.2,0.5,0.8); kid.add(hairHi);
+// eyes - big glossy anime style, facing us
+function cuteEye(x){
+  const g=new THREE.Group(); g.position.set(x,1.34,0.36);
+  // white base bigger
+  const whiteMat=new THREE.MeshLambertMaterial({color:0xffffff});
+  const w=new THREE.Mesh(new THREE.SphereGeometry(0.115,16,12), whiteMat);
+  w.scale.set(1,1,0.55); w.castShadow=true; g.add(w);
+  // iris - warm brown
+  const irisMat=new THREE.MeshLambertMaterial({color:0x6b3a2a});
+  const iris=new THREE.Mesh(new THREE.SphereGeometry(0.068,14,10), irisMat);
+  iris.position.set(0,0,0.055); iris.scale.set(1,1,0.4); g.add(iris);
+  // pupil
+  const pupil=new THREE.Mesh(new THREE.SphereGeometry(0.042,12,8), new THREE.MeshLambertMaterial({color:0x1a1a1a}));
+  pupil.position.set(0,0,0.075); pupil.scale.set(1,1,0.5); g.add(pupil);
+  // upper highlight - big
+  const hi1=new THREE.Mesh(new THREE.SphereGeometry(0.022,8,6), new THREE.MeshBasicMaterial({color:0xffffff}));
+  hi1.position.set(0.022,0.028,0.095); g.add(hi1);
+  // lower small highlight
+  const hi2=new THREE.Mesh(new THREE.SphereGeometry(0.010,6,6), new THREE.MeshBasicMaterial({color:0xffffff}));
+  hi2.position.set(-0.018,-0.018,0.088); g.add(hi2);
+  // eyelash line
+  const lash=new THREE.Mesh(new THREE.TorusGeometry(0.095,0.012,6,12,Math.PI), new THREE.MeshLambertMaterial({color:0x2b1a12}));
+  lash.position.set(0,0.045,0.045); lash.rotation.x=Math.PI*0.08; lash.rotation.z=Math.PI; g.add(lash);
+  g.userData.iris=iris; g.userData.pupil=pupil;
+  return g;
+}
+const eL=cuteEye(-0.155), eR=cuteEye(0.155); kid.add(eL); kid.add(eR);
+// eyebrows - soft brown arches
+const browMat=new THREE.MeshLambertMaterial({color:0x5a3d2b});
+function brow(x){
+  const m=new THREE.Mesh(new THREE.CapsuleGeometry(0.022,0.10,4,6), browMat);
+  m.position.set(x,1.44,0.34); m.rotation.z= x<0? 0.12 : -0.12; m.rotation.x=0.35; m.scale.set(1,1,0.6);
+  return m;
+}
+const browL=brow(-0.155), browR=brow(0.155); kid.add(browL); kid.add(browR);
+// nose - tiny dot
+const nose=new THREE.Mesh(new THREE.SphereGeometry(0.022,8,6), new THREE.MeshLambertMaterial({color:0xffb088}));
+nose.position.set(0,1.27,0.40); nose.scale.set(1,0.7,0.6); kid.add(nose);
+// cheeks - big rosy blush
+const cheekMat=new THREE.MeshLambertMaterial({color:0xff8fa3, transparent:true, opacity:0.88});
+const chL=new THREE.Mesh(new THREE.SphereGeometry(0.075,12,8), cheekMat); chL.position.set(-0.26,1.24,0.34); chL.scale.set(1.3,0.85,0.6); kid.add(chL);
+const chR=chL.clone(); chR.position.set(0.26,1.24,0.34); kid.add(chR);
+// cute sparkle on cheek
+const sparkleMat=new THREE.MeshBasicMaterial({color:0xffffff, transparent:true, opacity:0.9});
+function sparkle(x,y,z){
+  const g=new THREE.Group(); g.position.set(x,y,z);
+  const h=new THREE.Mesh(new THREE.BoxGeometry(0.03,0.008,0.01), sparkleMat); g.add(h);
+  const v=new THREE.Mesh(new THREE.BoxGeometry(0.008,0.03,0.01), sparkleMat); g.add(v);
+  return g;
+}
+kid.add(sparkle(-0.26,1.24,0.38));
+kid.add(sparkle(0.26,1.24,0.38));
+// mouth - small open smile facing camera
+const mouthGroup=new THREE.Group(); mouthGroup.position.set(0,1.185,0.39); kid.add(mouthGroup);
+const mouthMat=new THREE.MeshLambertMaterial({color:0x4a1a1a});
+const mouthUpper=new THREE.Mesh(new THREE.TorusGeometry(0.055,0.012,6,12,Math.PI), mouthMat);
+mouthUpper.rotation.z=Math.PI; mouthUpper.position.set(0,0.02,0);
+mouthGroup.add(mouthUpper);
+const mouthInner=new THREE.Mesh(new THREE.CircleGeometry(0.038,12), new THREE.MeshLambertMaterial({color:0x8b2a3a}));
+mouthInner.position.set(0,-0.018,0.005); mouthInner.scale.set(1,0.65,1); mouthGroup.add(mouthInner);
+const tongue=new THREE.Mesh(new THREE.CapsuleGeometry(0.016,0.012,4,6), new THREE.MeshLambertMaterial({color:0xff6b8a}));
+tongue.rotation.z=Math.PI/2; tongue.position.set(0,-0.022,0.012); mouthGroup.add(tongue);
+// cute cap - smaller strawberry style
+const capMat=new THREE.MeshLambertMaterial({color:0x3a86ff});
+const cap=new THREE.Mesh(new THREE.SphereGeometry(0.28,14,10,0,Math.PI*2,0,Math.PI*0.58), capMat);
+cap.position.set(0,1.62,0); cap.castShadow=true; kid.add(cap);
+const capPom=new THREE.Mesh(new THREE.SphereGeometry(0.07,10,8), new THREE.MeshLambertMaterial({color:0xffffff}));
+capPom.position.set(0,1.84,0); kid.add(capPom);
+const brim=new THREE.Mesh(new THREE.CylinderGeometry(0.32,0.32,0.035,14), capMat);
+brim.position.set(0,1.56,0.10); brim.scale.set(1,1,1.15); brim.rotation.x=0.22; kid.add(brim);
+
+// Kite
+const kiteGroup=new THREE.Group();
+scene.add(kiteGroup);
+let kitePos = new THREE.Vector3(1.2, 7.2, 0.6);
+const kiteMeshGroup=new THREE.Group();
+kiteGroup.add(kiteMeshGroup);
+kiteGroup.position.copy(kitePos);
+
+// diamond kite shape
+const kiteShape=new THREE.Shape();
+kiteShape.moveTo(0,0.55);
+kiteShape.lineTo(0.42,0);
+kiteShape.lineTo(0, -0.55);
+kiteShape.lineTo(-0.42,0);
+kiteShape.lineTo(0,0.55);
+const kiteGeo=new THREE.ShapeGeometry(kiteShape);
+const kiteMat=new THREE.MeshLambertMaterial({color:0xffd93d, side:THREE.DoubleSide});
+const kiteMesh=new THREE.Mesh(kiteGeo, kiteMat);
+kiteMesh.castShadow=true;
+kiteMeshGroup.add(kiteMesh);
+// cross sticks
+const stickMat=new THREE.MeshBasicMaterial({color:0x5a3d2b});
+const vStick=new THREE.Mesh(new THREE.BoxGeometry(0.02,1.1,0.02), stickMat); vStick.position.set(0,0,0.02); kiteMeshGroup.add(vStick);
+const hStick=new THREE.Mesh(new THREE.BoxGeometry(0.84,0.02,0.02), stickMat); hStick.position.set(0,0.04,0.02); kiteMeshGroup.add(hStick);
+// bow
+const bow=new THREE.Mesh(new THREE.CircleGeometry(0.07,8), new THREE.MeshLambertMaterial({color:0xff6b6b}));
+bow.position.set(0,0.04,0.04); kiteMeshGroup.add(bow);
+// pattern dots
+[ [-0.15,0.18],[0.15,0.18],[0, -0.2] ].forEach(p=>{
+  const d=new THREE.Mesh(new THREE.CircleGeometry(0.07,8), new THREE.MeshLambertMaterial({color:0xff6b6b}));
+  d.position.set(p[0],p[1],0.03); kiteMeshGroup.add(d);
+});
+// tail ribbon
+const tailPoints=[];
+for(let i=0;i<12;i++) tailPoints.push(new THREE.Vector3(0, -0.55 - i*0.14, 0));
+const tailGeo=new THREE.BufferGeometry().setFromPoints(tailPoints);
+const tailMat=new THREE.LineBasicMaterial({color:0xff6b6b, linewidth:2});
+const tailLine=new THREE.Line(tailGeo, tailMat);
+kiteMeshGroup.add(tailLine);
+// little bows on tail
+const tailBows=[];
+for(let i=1;i<6;i++){
+  const b=new THREE.Mesh(new THREE.PlaneGeometry(0.14,0.07), new THREE.MeshLambertMaterial({color: i%2?0x3a86ff:0xff6b6b, side:THREE.DoubleSide}));
+  b.position.set(0, -0.55 - i*0.30, 0.02);
+  kiteMeshGroup.add(b);
+  tailBows.push(b);
+}
+
+// kite shadow on ground (projected)
+const kiteShadow=new THREE.Mesh(new THREE.CircleGeometry(0.38,12), new THREE.MeshBasicMaterial({color:0x000000, transparent:true, opacity:0.12}));
+kiteShadow.rotation.x=-Math.PI/2; kiteShadow.position.set(1.2,0.06,-1);
+scene.add(kiteShadow);
+
+// String
+const STRING_SEGMENTS=22;
+const stringGeo=new THREE.BufferGeometry();
+const stringPos=new Float32Array(STRING_SEGMENTS*3);
+stringGeo.setAttribute('position', new THREE.BufferAttribute(stringPos,3));
+const stringMat=new THREE.LineBasicMaterial({color:0x1a1a1a});
+const stringLine=new THREE.Line(stringGeo, stringMat);
+scene.add(stringLine);
+
+function updateString(kiteP, handP){
+  const pos=stringGeo.attributes.position;
+  for(let i=0;i<STRING_SEGMENTS;i++){
+    const t=i/(STRING_SEGMENTS-1);
+    // catenary sag
+    const sag = Math.sin(t*Math.PI)*0.55*(1 - Math.min(1, kiteP.y/8))*0.8 + Math.sin(t*Math.PI)*0.18;
+    const x = THREE.MathUtils.lerp(handP.x, kiteP.x, t) + Math.sin(t*3.14)*0.04;
+    const y = THREE.MathUtils.lerp(handP.y, kiteP.y, t) - sag;
+    const z = THREE.MathUtils.lerp(handP.z, kiteP.z, t);
+    pos.setXYZ(i,x,y,z);
+  }
+  pos.needsUpdate=true;
+}
+
+// Obstacles
+const obstacles=[];
+const obstacleGroup=new THREE.Group();
+scene.add(obstacleGroup);
+
+function createBird(y){
+  const g=new THREE.Group();
+  g.userData.type='bird';
+  // body
+  const body=new THREE.Mesh(new THREE.CapsuleGeometry(0.14,0.42,4,8), new THREE.MeshLambertMaterial({color:0x2b2d42}));
+  body.rotation.z=Math.PI/2; body.castShadow=true; g.add(body);
+  // head
+  const head=new THREE.Mesh(new THREE.SphereGeometry(0.13,8,8), new THREE.MeshLambertMaterial({color:0x2b2d42}));
+  head.position.set(0.30,0.06,0); g.add(head);
+  const beak=new THREE.Mesh(new THREE.ConeGeometry(0.05,0.14,6), new THREE.MeshLambertMaterial({color:0xffbe0b}));
+  beak.rotation.z=-Math.PI/2; beak.position.set(0.42,0.06,0); g.add(beak);
+  const eyeW=new THREE.Mesh(new THREE.SphereGeometry(0.03,6,6), new THREE.MeshBasicMaterial({color:0xffffff}));
+  eyeW.position.set(0.32,0.10,0.07); g.add(eyeW);
+  // wings
+  const wingMat=new THREE.MeshLambertMaterial({color:0x1a1a1a});
+  const wingL=new THREE.Mesh(new THREE.BoxGeometry(0.36,0.04,0.18), wingMat);
+  wingL.position.set(-0.02,0.08,0.16); wingL.castShadow=true; g.add(wingL);
+  const wingR=wingL.clone(); wingR.position.set(-0.02,0.08,-0.16); g.add(wingR);
+  g.userData.wings=[wingL,wingR];
+  // tail
+  const tail=new THREE.Mesh(new THREE.ConeGeometry(0.09,0.16,6), new THREE.MeshLambertMaterial({color:0xef233c}));
+  tail.rotation.z=Math.PI/2; tail.position.set(-0.30,0,0); g.add(tail);
+  g.position.set(13, y, 0.3);
+  g.userData.radius=0.45;
+  g.userData.speed= 5.5 + Math.random()*1.2;
+  g.userData.y=y;
+  return g;
+}
+function createPlane(y){
+  const g=new THREE.Group();
+  g.userData.type='plane';
+  // fuselage
+  const fus=new THREE.Mesh(new THREE.CapsuleGeometry(0.20,0.95,4,10), new THREE.MeshLambertMaterial({color:0xef233c}));
+  fus.rotation.z=Math.PI/2; fus.castShadow=true; g.add(fus);
+  // nose
+  const nose=new THREE.Mesh(new THREE.SphereGeometry(0.20,10,8), new THREE.MeshLambertMaterial({color:0xd90429}));
+  nose.position.set(0.55,0,0); g.add(nose);
+  const prop=new THREE.Mesh(new THREE.BoxGeometry(0.04,0.42,0.04), new THREE.MeshLambertMaterial({color:0x1a1a1a}));
+  prop.position.set(0.70,0,0); g.add(prop); g.userData.prop=prop;
+  // wings
+  const wing=new THREE.Mesh(new THREE.BoxGeometry(0.42,0.05,1.15), new THREE.MeshLambertMaterial({color:0xffffff}));
+  wing.position.set(-0.05, -0.06, 0); wing.castShadow=true; g.add(wing);
+  const stripe=new THREE.Mesh(new THREE.BoxGeometry(0.44,0.052,0.22), new THREE.MeshLambertMaterial({color:0x3a86ff}));
+  stripe.position.set(-0.05,-0.06,0); g.add(stripe);
+  // tail fin
+  const fin=new THREE.Mesh(new THREE.BoxGeometry(0.28,0.34,0.04), new THREE.MeshLambertMaterial({color:0xffffff}));
+  fin.position.set(-0.52,0.18,0); g.add(fin);
+  const win=new THREE.Mesh(new THREE.CapsuleGeometry(0.08,0.22,4,6), new THREE.MeshLambertMaterial({color:0x8ecae6}));
+  win.rotation.z=Math.PI/2; win.position.set(0.16,0.14,0); g.add(win);
+  // shadow helper
+  g.position.set(14, y, 0.2);
+  g.userData.radius=0.62;
+  g.userData.speed= 7.0 + Math.random()*1.8;
+  g.userData.y=y;
+  return g;
+}
+function spawnObstacle(){
+  // decide type and height
+  const isPlane = Math.random()<0.42;
+  // heights: kite normal ~7.2 , pulled ~2.8 . So high obstacles at 6.5-7.8 require pull, low at 3-4.5 require staying up
+  let y;
+  const r=Math.random();
+  if(r<0.62) y = 6.2 + Math.random()*1.9; // high - need to pull
+  else if(r<0.82) y = 4.4 + Math.random()*0.9; // mid
+  else y = 2.8 + Math.random()*0.9; // low - stay up
+  // clamp low obstacles visible
+  y=Math.max(2.2, y);
+  const ob = isPlane ? createPlane(y) : createBird(y);
+  obstacleGroup.add(ob);
+  obstacles.push(ob);
+}
+
+// Particles for hit
+const particles=[];
+function burst(x,y,z, color=0xff6b6b){
+  for(let i=0;i<14;i++){
+    const p=new THREE.Mesh(new THREE.SphereGeometry(0.07,6,6), new THREE.MeshLambertMaterial({color}));
+    p.position.set(x,y,z);
+    p.userData.vel=new THREE.Vector3((Math.random()-0.5)*6, (Math.random()-0.2)*5, (Math.random()-0.5)*4);
+    p.userData.life=0.55; p.userData.maxLife=0.55;
+    scene.add(p);
+    particles.push(p);
+  }
+}
+
+// Game state
+let score=0, lives=3, gameOver=false, isPulling=false, invuln=0;
+let spawnTimer=0, spawnInterval=1.55;
+let kiteTargetY=7.2, kiteVelY=0;
+let time=0;
+let best = parseInt(localStorage.getItem('flyakite-best')||'0',10);
+bestVal.textContent=best;
+
+function setLives(n){
+  lives=n;
+  hearts.forEach((h,i)=>{
+    h.classList.toggle('lost', i>=lives);
+    if(i>=lives) h.textContent='🤍'; else h.textContent='❤️';
+  });
+}
+setLives(3);
+
+function reset(){
+  score=0; lives=3; gameOver=false; invuln=0; spawnTimer=0; spawnInterval=1.55;
+  kitePos.set(1.2,7.2,0.6); kiteVelY=0; kiteTargetY=7.2;
+  obstacles.forEach(o=>obstacleGroup.remove(o)); obstacles.length=0;
+  particles.forEach(p=>scene.remove(p)); particles.length=0;
+  setLives(3); scoreEl.textContent='0';
+  gameOverEl.classList.remove('show');
+  centerMsg.style.display='block';
+  centerMsg.querySelector('#subtitle').textContent='Hold ↓ to pull the kite down!';
+  holdBtn.classList.remove('pulling');
+  if(audioCtx && !muted && windNodes) windNodes.gain.gain.value = 0.045;
+}
+
+// Input handling
+let wasPulling=false;
+function setPulling(v){
+  if(gameOver) return;
+  if(v && !isPulling){
+    ensureAudio();
+    if(audioCtx && audioCtx.state==='suspended') audioCtx.resume();
+    playZzfx(SFX.pull);
+  } else if(!v && isPulling){
+    playZzfx(SFX.release);
+  }
+  isPulling=v;
+  wasPulling=v;
+  holdBtn.classList.toggle('pulling', v);
+}
+ // init mute button state
+setMuted(muted);
+document.getElementById('soundBtn').addEventListener('click', ()=>{
+  ensureAudio();
+  if(audioCtx && audioCtx.state==='suspended') audioCtx.resume();
+  setMuted(!muted);
+  if(!muted && windNodes) windNodes.gain.gain.value = 0.045;
+});
+addEventListener('keydown', e=>{
+  if(gameOver && (e.code==='Space' || e.code==='Enter' || e.code==='KeyR')){ e.preventDefault(); reset(); return; }
+  if(e.code==='Space' || e.code==='ArrowDown' || e.code==='KeyS'){ e.preventDefault(); setPulling(true); }
+});
+addEventListener('keyup', e=>{
+  if(e.code==='Space' || e.code==='ArrowDown' || e.code==='KeyS') setPulling(false);
+});
+const setFromPointer=(e, v)=>{
+  e.preventDefault();
+  setPulling(v);
+};
+canvas.addEventListener('pointerdown', e=> setFromPointer(e,true));
+addEventListener('pointerup', e=> setPulling(false));
+addEventListener('pointercancel', e=> setPulling(false));
+canvas.addEventListener('pointerleave', e=> setPulling(false));
+holdBtn.addEventListener('pointerdown', e=> setFromPointer(e,true));
+holdBtn.addEventListener('pointerup', e=> setPulling(false));
+holdBtn.addEventListener('pointerleave', e=> setPulling(false));
+holdBtn.addEventListener('touchstart', e=>{ e.preventDefault(); setPulling(true); }, {passive:false});
+holdBtn.addEventListener('touchend', e=>{ e.preventDefault(); setPulling(false); });
+
+// prevent context menu on canvas
+canvas.addEventListener('contextmenu', e=> e.preventDefault());
+
+document.getElementById('restart').addEventListener('click', reset);
+
+// Main loop
+let last=performance.now();
+const clock=new THREE.Clock();
+
+function update(dt){
+  time+=dt;
+  if(gameOver) return;
+
+  // hide intro after first pull or after 2 sec
+  if(time>2.2) centerMsg.style.opacity = Math.max(0, 1 - (time-2.2)*0.8);
+  if(isPulling) centerMsg.style.opacity='0';
+
+  // difficulty ramp
+  spawnInterval = Math.max(0.75, 1.55 - score*0.008);
+  const baseSpeedMul = 1 + score*0.006;
+
+  // kite physics: target height
+  kiteTargetY = isPulling ? 2.2 : 7.1 + Math.sin(time*0.9)*0.28;
+  // spring lerp
+  const diff = kiteTargetY - kitePos.y;
+  kiteVelY += diff * 9.5 * dt;
+  kiteVelY *= Math.pow(0.18, dt); // damping
+  // limit velocity
+  kiteVelY = THREE.MathUtils.clamp(kiteVelY, -9, 9);
+  kitePos.y += kiteVelY * dt;
+  kitePos.y = THREE.MathUtils.clamp(kitePos.y, 1.35, 8.2);
+
+  // lateral sway & forward/back slightly when pulling
+  const targetX = isPulling ? 0.55 : 1.2 + Math.sin(time*0.7)*0.35;
+  const targetZ = Math.sin(time*1.1)*0.28 + (isPulling? -0.15: 0.6);
+  kitePos.x = THREE.MathUtils.lerp(kitePos.x, targetX, 6*dt);
+  kitePos.z = THREE.MathUtils.lerp(kitePos.z, targetZ, 4*dt);
+
+  // kite visual tilts
+  kiteGroup.position.copy(kitePos);
+  kiteGroup.rotation.z = THREE.MathUtils.lerp(kiteGroup.rotation.z, (kitePos.x - 1.0)*-0.22 + Math.sin(time*2.2)*0.08, 8*dt);
+  kiteGroup.rotation.y = THREE.MathUtils.lerp(kiteGroup.rotation.y, (isPulling? 0.25: -0.12) + Math.sin(time*1.4)*0.06, 6*dt);
+  kiteGroup.rotation.x = THREE.MathUtils.lerp(kiteGroup.rotation.x, isPulling? 0.55: -0.10, 6*dt);
+  // wobble scale when wind
+  const wob= 1 + Math.sin(time*7)*0.015;
+  kiteGroup.scale.set(wob,wob,wob);
+  // tail animation
+  tailBows.forEach((b,i)=>{
+    b.rotation.z = Math.sin(time*5 + i*0.9)*0.55;
+    b.rotation.y = Math.sin(time*3.2 + i)*0.25;
+  });
+  // update tail geometry sway
+  const tPos=tailLine.geometry.attributes.position;
+  // we keep tailLine at origin of kiteGroup, so modify its points
+  // Cheap: morph tail line points via buffer? Recreate simple sway by updating y + x offset sin
+  // We'll ignore precise tail update - use bows wobble instead
+
+  // kid lean and face - keep facing camera (+Z)
+  kid.rotation.z = THREE.MathUtils.lerp(kid.rotation.z, isPulling? -0.10: 0.04, 7*dt);
+  kid.rotation.y = THREE.MathUtils.lerp(kid.rotation.y, 0, 6*dt); // always face us
+  kid.rotation.x = THREE.MathUtils.lerp(kid.rotation.x, isPulling? 0.08: -0.02, 6*dt);
+  leftArm.rotation.x = THREE.MathUtils.lerp(leftArm.rotation.x, isPulling? 1.15: 0.60, 9*dt);
+  rightArm.rotation.x = THREE.MathUtils.lerp(rightArm.rotation.x, isPulling? 1.15: 0.60, 9*dt);
+  leftHand.position.y = THREE.MathUtils.lerp(leftHand.position.y, isPulling? 0.88: 0.96, 9*dt);
+  rightHand.position.y = THREE.MathUtils.lerp(rightHand.position.y, isPulling? 0.88: 0.96, 9*dt);
+  // cute face animation - blink & expression
+  const blinkPhase = Math.floor(time*0.9)%7===0 ? Math.sin(time*18)*0.5+0.5 : 0;
+  const blink = blinkPhase>0.5 ? 0.08 : 1;
+  eL.scale.y = THREE.MathUtils.lerp(eL.scale.y, invuln>0 ? (Math.floor(time*14)%2?0.2:1) : blink, 18*dt);
+  eR.scale.y = THREE.MathUtils.lerp(eR.scale.y, invuln>0 ? (Math.floor(time*14)%2?0.2:1) : blink, 18*dt);
+  // brows and mouth react to pulling / invuln
+  const pullT = isPulling?1:0;
+  browL.position.y = THREE.MathUtils.lerp(browL.position.y, 1.44 - pullT*0.05, 8*dt);
+  browR.position.y = THREE.MathUtils.lerp(browR.position.y, 1.44 - pullT*0.05, 8*dt);
+  browL.rotation.z = THREE.MathUtils.lerp(browL.rotation.z, pullT? -0.35 : 0.12, 8*dt);
+  browR.rotation.z = THREE.MathUtils.lerp(browR.rotation.z, pullT? 0.35 : -0.12, 8*dt);
+  mouthGroup.scale.y = THREE.MathUtils.lerp(mouthGroup.scale.y, invuln>0 ? 1.6 : pullT?0.55:1, 10*dt);
+  mouthGroup.scale.x = THREE.MathUtils.lerp(mouthGroup.scale.x, invuln>0 ? 0.7 : pullT?1.25:1, 10*dt);
+  mouthGroup.position.y = THREE.MathUtils.lerp(mouthGroup.position.y, 1.185 - pullT*0.03, 8*dt);
+  // slight head bob
+  head.position.y = 1.30 + Math.sin(time*2.6)*0.015;
+
+  // string - anchor follows lifted half-size kid (local hand 0.96 scaled by 0.5)
+  const handWorld = new THREE.Vector3(0, 2.28+0.96*0.5, 0.9+0.32*0.5);
+  updateString(kitePos, handWorld);
+
+  // kite shadow lerp on ground
+  kiteShadow.position.x = THREE.MathUtils.lerp(kiteShadow.position.x, kitePos.x*0.55, 5*dt);
+  kiteShadow.position.z = THREE.MathUtils.lerp(kiteShadow.position.z, kitePos.z*0.22 -1.1, 5*dt);
+  kiteShadow.scale.setScalar(THREE.MathUtils.clamp(0.9 - kitePos.y*0.06, 0.28, 0.9));
+  kiteShadow.material.opacity = THREE.MathUtils.clamp(0.18 - kitePos.y*0.012, 0.04, 0.18);
+
+  // spawn
+  spawnTimer+=dt;
+  if(spawnTimer>spawnInterval){
+    spawnTimer=0;
+    spawnObstacle();
+    // occasionally double spawn at higher scores
+    if(score>35 && Math.random()<0.24) setTimeout(spawnObstacle, 340);
+  }
+
+  // update obstacles
+  for(let i=obstacles.length-1;i>=0;i--){
+    const o=obstacles[i];
+    o.position.x -= o.userData.speed * baseSpeedMul * dt;
+    // bobbing for birds
+    if(o.userData.type==='bird'){
+      o.position.y = o.userData.y + Math.sin(time*6 + i*1.3)*0.16;
+      const w=o.userData.wings;
+      if(w){
+        const flap=Math.sin(time*18 + i)*0.55;
+        w[0].rotation.z=flap;
+        w[1].rotation.z=-flap;
+      }
+      // slight yaw
+      o.rotation.y=Math.sin(time*2 + i)*0.12;
+    } else {
+      // plane prop spin
+      if(o.userData.prop) o.userData.prop.rotation.x += dt*32;
+      o.position.y = o.userData.y + Math.sin(time*1.2 + i)*0.08;
+      // engine wobble
+      o.rotation.z=Math.sin(time*3+i)*0.04;
+    }
+    // offscreen cleanup & score when passed
+    if(o.position.x < -14){
+      obstacleGroup.remove(o);
+      obstacles.splice(i,1);
+      if(!gameOver){
+        score+=10;
+        scoreEl.textContent=String(score);
+        playZzfx(SFX.dodge);
+        // little scale pop on score
+        scoreEl.animate([{transform:'scale(1)'},{transform:'scale(1.18)'},{transform:'scale(1)'}],{duration:180, easing:'ease-out'});
+      }
+      continue;
+    }
+    // collision
+    if(invuln<=0){
+      const dx=o.position.x - kitePos.x;
+      const dy=o.position.y - kitePos.y;
+      const dz=o.position.z - kitePos.z;
+      const distSq=dx*dx+dy*dy+dz*dz;
+      const rad=o.userData.radius + 0.38;
+      if(distSq < rad*rad){
+        // hit
+        lives--;
+        setLives(Math.max(0,lives));
+        invuln=1.35;
+        // feedback
+        burst(kitePos.x, kitePos.y, kitePos.z, o.userData.type==='plane'? 0xef233c:0x2b2d42);
+        playZzfx(SFX.hit, 1.75);
+        // flash kite
+        kiteMat.color.setHex(0xffffff);
+        setTimeout(()=>kiteMat.color.setHex(0xffd93d),110);
+        hearts[lives]?.classList.add('hit');
+        setTimeout(()=>hearts.forEach(h=>h.classList.remove('hit')),400);
+        // camera shake
+        camera.position.x += (Math.random()-0.5)*0.5;
+        // remove obstacle or push it away
+        o.position.x -= 1.2;
+        if(navigator.vibrate) navigator.vibrate(90);
+
+        if(lives<=0){
+          gameOver=true;
+          finalScoreVal.textContent=String(score);
+          if(score>best){ best=score; localStorage.setItem('flyakite-best', String(best)); }
+          bestVal.textContent=String(best);
+          playZzfx(SFX.gameOver);
+          setTimeout(()=>playZzfx(SFX.gameOver2), 220);
+          if(windNodes) windNodes.gain.gain.linearRampToValueAtTime(0, audioCtx.currentTime+0.4);
+          setTimeout(()=>gameOverEl.classList.add('show'), 420);
+        }
+        // show center message on first hit
+        if(lives===2){
+          centerMsg.style.display='block';
+          centerMsg.style.opacity='1';
+          centerMsg.querySelector('#title').textContent='OUCH!';
+          centerMsg.querySelector('#subtitle').textContent='Keep pulling to dodge!';
+          centerMsg.querySelector('#subtitle').style.background='#ffb3b3';
+          setTimeout(()=>{
+            centerMsg.querySelector('#title').textContent='FLY-A-KITE';
+            centerMsg.querySelector('#subtitle').textContent='You got this — hold ↓ to duck!';
+            centerMsg.querySelector('#subtitle').style.background='#fef08a';
+          },1200);
+        }
+      }
+    }
+  }
+
+  if(invuln>0){
+    invuln-=dt;
+    kiteMeshGroup.visible = Math.floor(time*18)%2===0 ? false : true;
+    if(invuln<=0) kiteMeshGroup.visible=true;
+  }
+
+  // score tick (time bonus)
+  // already increment per dodge; small passive
+  // clouds drift
+  clouds.forEach((c,i)=>{
+    c.position.x += Math.sin(time*0.15 + i)*0.002;
+    c.position.y += Math.sin(time*0.22 + i*0.7)*0.0015;
+  });
+
+  // particles
+  for(let i=particles.length-1;i>=0;i--){
+    const p=particles[i];
+    p.position.addScaledVector(p.userData.vel, dt);
+    p.userData.vel.y -= 9.5*dt;
+    p.userData.vel.multiplyScalar(Math.pow(0.98, dt*60));
+    p.userData.life-=dt;
+    p.material.opacity = p.userData.life/p.userData.maxLife;
+    p.material.transparent=true;
+    p.scale.setScalar(p.material.opacity);
+    if(p.userData.life<=0){ scene.remove(p); particles.splice(i,1); }
+  }
+
+  // wind drone update + subtle camera follow kite y
+  updateWind(kitePos.y, isPulling);
+  camera.position.y = THREE.MathUtils.lerp(camera.position.y, 5.2 + (kitePos.y-5)*0.06, 3*dt);
+  camera.lookAt(0, 2.9 + (kitePos.y-5)*0.08, 0);
+}
+
+function loop(){
+  const now=performance.now();
+  let dt=Math.min(0.033, (now-last)/1000);
+  last=now;
+  // when tab hidden, dt spikes; clamp already
+  update(dt);
+  renderer.render(scene, camera);
+  requestAnimationFrame(loop);
+}
+loop();
+
+// start with a couple obstacles delayed
+setTimeout(spawnObstacle, 900);
+setTimeout(spawnObstacle, 2100);
+
+// Easter: press H to hide UI? handle reduced motion
+if(matchMedia('(prefers-reduced-motion: reduce)').matches){
+  // reduce shake maybe
+}
+</script>
+</body>
+</html>
