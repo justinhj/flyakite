@@ -703,6 +703,8 @@ function reset(){
   centerMsg.style.display='block';
   centerMsg.querySelector('#subtitle').textContent='Hold ↓ to pull the kite down!';
   holdBtn.classList.remove('pulling');
+  kiteMeshGroup.visible = true;
+  kiteMat.color.setHex(0xffd93d);
   if(audioCtx && !muted && windNodes) windNodes.gain.gain.value = 0.045;
 }
 
@@ -943,6 +945,8 @@ function update(dt){
     invuln-=dt;
     kiteMeshGroup.visible = Math.floor(time*18)%2===0 ? false : true;
     if(invuln<=0) kiteMeshGroup.visible=true;
+  } else {
+    kiteMeshGroup.visible = true;
   }
 
   // score tick (time bonus)
